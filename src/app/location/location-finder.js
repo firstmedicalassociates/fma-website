@@ -330,6 +330,104 @@ function ActionLink({ href, className, children, external = false }) {
   );
 }
 
+function MobileLocationSheet({ className, expanded, onExpandedChange, children }) {
+  const gestureRef = useRef(null);
+  const handledPressRef = useRef(null);
+
+  function startDrag(event) {
+    if (!event.isPrimary || event.button !== 0) return;
+    const canDrag = !expanded || Boolean(event.target.closest(`.${styles.mobileSheetHandle}, .${styles.detailHero}`));
+    // Recover stationary taps after a flick until the browser resumes sending clicks.
+    const tapAfterDrag = event.pointerType === "touch" && handledPressRef.current
+      ? event.target.closest("a[href], button:enabled")
+      : null;
+    handledPressRef.current = null;
+    if (!canDrag && !tapAfterDrag) return;
+    if (event.pointerType === "mouse") event.target.setPointerCapture(event.pointerId);
+    gestureRef.current = {
+      pointerId: event.pointerId,
+      canDrag,
+      tapAfterDrag,
+      x: event.clientX,
+      y: event.clientY,
+      time: event.timeStamp,
+      height: event.currentTarget.getBoundingClientRect().height,
+    };
+  }
+
+  function moveDrag(event) {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const sheet = event.currentTarget;
+    const distance = gesture.y - event.clientY;
+    if (Math.hypot(event.clientX - gesture.x, distance) >= 6) gesture.tapAfterDrag = null;
+    if (!gesture.canDrag) return;
+    if (!gesture.dragging) {
+      if (Math.abs(distance) < 6 || Math.abs(distance) < Math.abs(event.clientX - gesture.x)) return;
+      gesture.dragging = true;
+      handledPressRef.current = "drag";
+      sheet.dataset.dragging = "";
+    }
+    sheet.style.setProperty("--drag-height", `${gesture.height + distance}px`);
+  }
+
+  function finishDrag(event) {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    gestureRef.current = null;
+    if (!gesture.dragging) {
+      if (gesture.tapAfterDrag && event.type === "pointerup" && event.timeStamp - gesture.time < 500) {
+        handledPressRef.current = "tap";
+        gesture.tapAfterDrag.click();
+      }
+      return;
+    }
+    const sheet = event.currentTarget;
+    delete sheet.dataset.dragging;
+    sheet.style.removeProperty("--drag-height");
+    if (event.type === "pointerup") {
+      const distance = gesture.y - event.clientY;
+      const speed = Math.abs(distance) / Math.max(1, event.timeStamp - gesture.time);
+      if (Math.abs(distance) >= 60 || (Math.abs(distance) >= 20 && speed >= 0.5)) {
+        onExpandedChange(distance > 0);
+      }
+    }
+  }
+
+  return (
+    <section
+      className={className}
+      onPointerDown={startDrag}
+      onPointerMove={moveDrag}
+      onPointerUp={finishDrag}
+      onPointerCancel={finishDrag}
+      onLostPointerCapture={finishDrag}
+      onDragStart={(event) => event.preventDefault()}
+      onClick={(event) => {
+        if (!expanded && !event.target.closest("a, button")) onExpandedChange(true);
+      }}
+      onClickCapture={(event) => {
+        if (handledPressRef.current && event.detail !== 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (handledPressRef.current === "tap") handledPressRef.current = null;
+        }
+      }}
+    >
+      <button
+        type="button"
+        className={styles.mobileSheetHandle}
+        onClick={() => onExpandedChange(!expanded)}
+        aria-label={expanded ? "Collapse location drawer" : "Expand location drawer"}
+        aria-expanded={expanded}
+      >
+        <span />
+      </button>
+      {children}
+    </section>
+  );
+}
+
 export default function LocationFinder({ locations = [] }) {
   const [searchState, setSearchState] = useState("");
   const [searchCity, setSearchCity] = useState("");
@@ -340,10 +438,7 @@ export default function LocationFinder({ locations = [] }) {
   const [pinnedSlug, setPinnedSlug] = useState(locations[0]?.slug || "");
   const [focusedGroupKey, setFocusedGroupKey] = useState("");
   const [hasPinnedSelection, setHasPinnedSelection] = useState(false);
-  const [isMobileViewport, setIsMobileViewport] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT_PX}px)`).matches;
-  });
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [isSheetExpanded, setIsSheetExpanded] = useState(false);
   const [mobileViewMode, setMobileViewMode] = useState("list");
   const [mapStatus, setMapStatus] = useState(GOOGLE_MAPS_API_KEY ? "loading" : "missingKey");
@@ -356,7 +451,6 @@ export default function LocationFinder({ locations = [] }) {
   const geocoderRef = useRef(null);
   const markersRef = useRef(new Map());
   const geocodeCacheRef = useRef(new Map());
-  const mobileSheetTouchStartYRef = useRef(null);
   const mobileSheetScrollerRef = useRef(null);
 
   const rankedLocations = useMemo(() => {
@@ -451,6 +545,7 @@ export default function LocationFinder({ locations = [] }) {
       }
     };
 
+    syncMobileState(mediaQuery);
     if (typeof mediaQuery.addEventListener === "function") {
       mediaQuery.addEventListener("change", syncMobileState);
       return () => mediaQuery.removeEventListener("change", syncMobileState);
@@ -784,25 +879,6 @@ export default function LocationFinder({ locations = [] }) {
     setIsSheetExpanded(false);
   }
 
-  function handleSheetTouchStart(event) {
-    mobileSheetTouchStartYRef.current = event.changedTouches?.[0]?.clientY ?? null;
-  }
-
-  function handleSheetTouchEnd(event) {
-    const startY = mobileSheetTouchStartYRef.current;
-    const endY = event.changedTouches?.[0]?.clientY ?? null;
-    mobileSheetTouchStartYRef.current = null;
-    if (startY === null || endY === null) return;
-
-    const deltaY = endY - startY;
-    if (Math.abs(deltaY) < 36) return;
-    if (deltaY < 0) {
-      setIsSheetExpanded(true);
-      return;
-    }
-    setIsSheetExpanded(false);
-  }
-
   const selectedLocationCallHref = buildCallHref(activeLocation?.publicPhone);
   const emptyResults = filteredLocationGroups.length === 0;
   const usedExactMatch =
@@ -845,7 +921,7 @@ export default function LocationFinder({ locations = [] }) {
 
   const renderLocationDetailCard = ({ onBack, backLabel }) => (
     <>
-      <div className={styles.detailHero}>
+      <div className={styles.detailHero} inert={isMobileViewport && !isSheetExpanded}>
         <ActionLink className={styles.detailHeroLink} href={activeLocation?.slug}>
           {activeLocation?.mapImageUrl ? (
             <img
@@ -882,77 +958,81 @@ export default function LocationFinder({ locations = [] }) {
           <p>{activeLocation?.intro || activeLocation?.accent || "Location details and provider availability."}</p>
         </div>
 
-        <div className={styles.detailQuickActions}>
-          <ActionLink className={styles.detailAddressCard} href={activeLocation?.slug}>
-            <span className={styles.detailAddressIcon} aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path
-                  d="M12 21s-6-5.25-6-11a6 6 0 1 1 12 0c0 5.75-6 11-6 11Z"
-                  fill="currentColor"
-                />
-                <circle cx="12" cy="10" r="2.6" fill="#ffffff" />
-              </svg>
-            </span>
-            <span className={styles.detailAddressCopy}>
-              <strong>{detailAddressPrimary}</strong>
-              <span>{detailAddressSecondary}</span>
-            </span>
-            <span className={styles.detailAddressChevron} aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path
-                  d="M9.5 6.5 15 12l-5.5 5.5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2.2"
-                />
-              </svg>
-            </span>
-          </ActionLink>
-
-          <ActionLink className={styles.detailAddressCard} href={selectedLocationCallHref} external>
-            <span className={styles.detailAddressIcon} aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path
-                  d="M7.6 3.5h2.7l1.2 3.1-1.7 1.8a14.3 14.3 0 0 0 5.8 5.8l1.8-1.7 3.1 1.2v2.7a2 2 0 0 1-2 2C10.3 18.4 5.6 13.7 5.6 8.5a2 2 0 0 1 2-2Z"
-                  fill="currentColor"
-                />
-              </svg>
-            </span>
-            <span className={styles.detailAddressCopy}>
-              <strong>{activeLocation?.publicPhone || "Call for details"}</strong>
-              <span>Tap to call</span>
-            </span>
-            <span className={styles.detailAddressChevron} aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path
-                  d="M9.5 6.5 15 12l-5.5 5.5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2.2"
-                />
-              </svg>
-            </span>
-          </ActionLink>
-
-          <ActionLink className={`${styles.detailActionPrimary} ${styles.detailActionFull}`} href={activeLocation?.slug}>
-            <span className={styles.detailActionIcon} aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path
-                  d="M12 21s-6-5.25-6-11a6 6 0 1 1 12 0c0 5.75-6 11-6 11Z"
-                  fill="currentColor"
-                />
-                <circle cx="12" cy="10" r="2.6" fill="#ffffff" />
-              </svg>
-            </span>
-            View location
-          </ActionLink>
-        </div>
+        {renderLocationActions()}
       </div>
     </>
+  );
+
+  const renderLocationActions = () => (
+    <div className={styles.detailQuickActions}>
+      <ActionLink className={styles.detailAddressCard} href={activeLocation?.slug}>
+        <span className={styles.detailAddressIcon} aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 21s-6-5.25-6-11a6 6 0 1 1 12 0c0 5.75-6 11-6 11Z"
+              fill="currentColor"
+            />
+            <circle cx="12" cy="10" r="2.6" fill="#ffffff" />
+          </svg>
+        </span>
+        <span className={styles.detailAddressCopy}>
+          <strong>{detailAddressPrimary}</strong>
+          <span>{detailAddressSecondary}</span>
+        </span>
+        <span className={styles.detailAddressChevron} aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M9.5 6.5 15 12l-5.5 5.5"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2.2"
+            />
+          </svg>
+        </span>
+      </ActionLink>
+
+      <ActionLink className={styles.detailAddressCard} href={selectedLocationCallHref} external>
+        <span className={styles.detailAddressIcon} aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M7.6 3.5h2.7l1.2 3.1-1.7 1.8a14.3 14.3 0 0 0 5.8 5.8l1.8-1.7 3.1 1.2v2.7a2 2 0 0 1-2 2C10.3 18.4 5.6 13.7 5.6 8.5a2 2 0 0 1 2-2Z"
+              fill="currentColor"
+            />
+          </svg>
+        </span>
+        <span className={styles.detailAddressCopy}>
+          <strong>{activeLocation?.publicPhone || "Call for details"}</strong>
+          <span>Tap to call</span>
+        </span>
+        <span className={styles.detailAddressChevron} aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M9.5 6.5 15 12l-5.5 5.5"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2.2"
+            />
+          </svg>
+        </span>
+      </ActionLink>
+
+      <ActionLink className={`${styles.detailActionPrimary} ${styles.detailActionFull}`} href={activeLocation?.slug}>
+        <span className={styles.detailActionIcon} aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 21s-6-5.25-6-11a6 6 0 1 1 12 0c0 5.75-6 11-6 11Z"
+              fill="currentColor"
+            />
+            <circle cx="12" cy="10" r="2.6" fill="#ffffff" />
+          </svg>
+        </span>
+        View location
+      </ActionLink>
+    </div>
   );
 
   return (
@@ -1109,18 +1189,11 @@ export default function LocationFinder({ locations = [] }) {
                 </form>
               </div>
 
-              <section className={mobileSheetClassName}>
-                <button
-                  type="button"
-                  className={styles.mobileSheetHandle}
-                  onClick={() => setIsSheetExpanded((current) => !current)}
-                  onTouchStart={handleSheetTouchStart}
-                  onTouchEnd={handleSheetTouchEnd}
-                  aria-label="Toggle location details"
-                >
-                  <span />
-                </button>
-
+              <MobileLocationSheet
+                className={mobileSheetClassName}
+                expanded={isSheetExpanded}
+                onExpandedChange={setIsSheetExpanded}
+              >
                 <div className={styles.mobileSheetScroller} ref={mobileSheetScrollerRef}>
                   {mobileViewMode === "list" ? (
                     <section className={styles.mobileLocationsSection}>
@@ -1249,8 +1322,7 @@ export default function LocationFinder({ locations = [] }) {
                     })
                   ) : null}
                 </div>
-
-              </section>
+              </MobileLocationSheet>
             </div>
           ) : null}
 
