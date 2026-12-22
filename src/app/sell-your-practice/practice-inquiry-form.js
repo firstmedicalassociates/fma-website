@@ -33,7 +33,7 @@ export default function PracticeInquiryForm() {
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.error || "We could not send your inquiry. Please try again.");
       setStatus("success");
-      setMessage(result.confirmationSent ? "Your inquiry has reached our team, and a welcome email is on its way. We look forward to learning more about you and your practice." : "Your inquiry has reached our team. We could not send your welcome email, but our team will still follow up. You do not need to submit again.");
+      setMessage("We received your inquiry. Our practice transition team will review it and follow up with you.");
     } catch (error) {
       setStatus("error");
       setMessage(error instanceof TypeError || error instanceof SyntaxError ? "We could not confirm delivery. Please try again or call our team for help." : error.message);

@@ -1,4 +1,4 @@
-import { emailDeliveryConfigured, getEmailConfig } from "./email-config.mjs";
+import { emailDeliveryConfigured, getEmailConfig, isValidInquiryEmail } from "./email-config.mjs";
 
 const MAX_FIELD_LENGTHS = {
   firstName: 80,
@@ -24,10 +24,6 @@ function cleanEmail(value) {
   return cleanText(value).toLowerCase();
 }
 
-function isValidEmail(value) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || ""));
-}
-
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -43,7 +39,7 @@ function parseRecipientEmails(value) {
       String(value || "")
         .split(/[,;\n]/)
         .map(cleanEmail)
-        .filter(isValidEmail)
+        .filter(isValidInquiryEmail)
     ),
   ];
 }
@@ -106,9 +102,18 @@ export function createContactHandler({ checkLimit, hasPotentialPhi, getNoPhiErro
     let payload;
 
     try {
-      payload = await request.json();
+      const raw = await request.text();
+      if (raw.length > 16000) return Response.json({ ok: false, error: "Your message is too long." }, { status: 413 });
+      payload = JSON.parse(raw);
     } catch {
       return Response.json({ ok: false, error: "Invalid JSON payload." }, { status: 400 });
+    }
+
+    if (
+      !payload || typeof payload !== "object" || Array.isArray(payload) || payload.website ||
+      Object.keys(MAX_FIELD_LENGTHS).some(key => payload[key] != null && typeof payload[key] !== "string")
+    ) {
+      return Response.json({ ok: false, error: "Unable to accept this message. Please check the form." }, { status: 400 });
     }
 
     const firstName = cleanSingleLine(payload?.firstName);
@@ -128,7 +133,7 @@ export function createContactHandler({ checkLimit, hasPotentialPhi, getNoPhiErro
       );
     }
 
-    if (!isValidEmail(email)) {
+    if (!isValidInquiryEmail(email)) {
       return Response.json({ ok: false, error: "Please provide a valid email address." }, { status: 400 });
     }
 
@@ -203,7 +208,7 @@ export function createContactHandler({ checkLimit, hasPotentialPhi, getNoPhiErro
           <tr><td style="width:120px;color:#6b7890;font-size:13px;font-weight:700;">Source</td><td style="color:#122038;font-size:14px;">${escapeHtml(sourceTitle)}</td></tr>
           <tr><td style="color:#6b7890;font-size:13px;font-weight:700;">Page</td><td style="color:#122038;font-size:14px;">${escapeHtml(locationSlug || "/contact")}</td></tr>
           <tr><td style="color:#6b7890;font-size:13px;font-weight:700;">Name</td><td style="color:#122038;font-size:14px;">${escapeHtml(fullName)}</td></tr>
-          <tr><td style="color:#6b7890;font-size:13px;font-weight:700;">Email</td><td style="color:#122038;font-size:14px;"><a href="mailto:${escapeHtml(email)}" style="color:#0f7eaa;font-weight:700;">${escapeHtml(email)}</a></td></tr>
+          <tr><td style="color:#6b7890;font-size:13px;font-weight:700;">Email</td><td style="color:#122038;font-size:14px;"><a href="mailto:${encodeURIComponent(email).replace("%40", "@")}" style="color:#0f7eaa;font-weight:700;">${escapeHtml(email)}</a></td></tr>
           <tr><td style="color:#6b7890;font-size:13px;font-weight:700;">Phone</td><td style="color:#122038;font-size:14px;">${escapeHtml(phone)}</td></tr>
           ${organization ? `<tr><td style="color:#6b7890;font-size:13px;font-weight:700;">Organization</td><td style="color:#122038;font-size:14px;">${escapeHtml(organization)}</td></tr>` : ""}
         </table>
@@ -225,56 +230,13 @@ export function createContactHandler({ checkLimit, hasPotentialPhi, getNoPhiErro
       "Message:",
       message,
     ].join("\n");
-    const confirmationHtmlContent = buildBrandedEmail({
-      preheader: "We received your message and will follow up shortly.",
-      eyebrow: "Message Received",
-      title: isPartnerInquiry ? "Thank you for your interest in partnering" : "Thank you for contacting us",
-      content: `
-        <p style="margin:0 0 18px;color:#34435d;font-size:16px;line-height:1.75;">
-          Hi ${escapeHtml(firstName)},
-        </p>
-        <p style="margin:0 0 22px;color:#34435d;font-size:16px;line-height:1.75;">
-          We received your message and a member of the First Medical Associates team will review it. We typically respond within one business day.
-        </p>
-        ${isPartnerInquiry ? `
-        <p style="margin:0 0 24px;color:#34435d;font-size:16px;line-height:1.75;">
-          Thank you for introducing your organization. Our team will review your proposed partnership and follow up using the contact details you provided.
-        </p>
-        ` : `<div style="margin:0 0 24px;padding:20px;border-left:4px solid #11a5cf;border-radius:12px;background:#f4f8fc;">
-          <p style="margin:0 0 6px;color:#001662;font-size:15px;font-weight:800;">Need help sooner?</p>
-          <p style="margin:0;color:#5a6880;font-size:14px;line-height:1.65;">
-            For appointment or clinic questions, call or text
-            <a href="tel:3012843181" style="color:#0f7eaa;font-weight:800;text-decoration:none;">301-284-3181</a>.
-            For medical records, prescriptions, results, or care-team messages, please use the patient portal.
-          </p>
-        </div>
-        <a href="https://drsfirst.com/locations/" style="display:inline-block;padding:13px 22px;border-radius:999px;background:#001662;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;">
-          View FMA Locations
-        </a>`}
-        <p style="margin:26px 0 0;color:#7a879d;font-size:12px;line-height:1.6;">
-          This automated confirmation does not include the contents of your message for your privacy.
-        </p>
-      `,
-    });
-    const confirmationTextContent = [
-      `Hi ${firstName},`,
-      "",
-      "We received your message. A member of the First Medical Associates team will review it, and we typically respond within one business day.",
-      "",
-      isPartnerInquiry
-        ? "Thank you for introducing your organization. Our team will review your proposed partnership and follow up using the contact details you provided."
-        : "For appointment or clinic questions, call or text 301-284-3181. For medical records, prescriptions, results, or care-team messages, please use the patient portal.",
-      "",
-      "First Medical Associates",
-      "https://drsfirst.com/",
-    ].join("\n");
-
     try {
       await send({
         From: {
           email: fromEmail,
           name: fromName,
         },
+        // Visitor addresses are unverified. Use them only for manual replies.
         To: contactRecipientEmails.map((recipientEmail) => ({
           email: recipientEmail,
           name: recipientEmail === "info@drsfirst.com" ? "FMA Contact Team" : "FMA Contact Archive",
@@ -294,30 +256,6 @@ export function createContactHandler({ checkLimit, hasPotentialPhi, getNoPhiErro
       );
     }
 
-    let confirmationSent = true;
-
-    try {
-      await send({
-        From: {
-          email: fromEmail,
-          name: fromName,
-        },
-        To: [{ email, name: fullName }],
-        Subject: "We received your message | First Medical Associates",
-        ContentType: "HTML",
-        HTMLContent: confirmationHtmlContent,
-        PlainContent: confirmationTextContent,
-        ReplyTo: [{ email: fromEmail, name: fromName }],
-        Tags: ["website-contact", "visitor-confirmation"],
-      });
-    } catch (error) {
-      confirmationSent = false;
-      logError("Amazon SES visitor confirmation failed", { status: error?.status || 0 });
-    }
-
-    return Response.json({
-      ok: true,
-      confirmationSent,
-    });
+    return Response.json({ ok: true });
   };
 }

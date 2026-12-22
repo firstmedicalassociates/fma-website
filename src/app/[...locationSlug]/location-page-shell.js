@@ -336,9 +336,9 @@ export default function LocationPageShell({ location, providers, serviceGroups }
 
   async function handleInfoFormSubmit(event) {
     event.preventDefault();
+    if (infoFormStatus === "sending") return;
     setInfoFormStatus("sending");
     setInfoFormMessage("");
-    const submittedEmail = infoFormValues.email.trim();
 
     try {
       const response = await fetch("/api/location-info-contact", {
@@ -346,6 +346,7 @@ export default function LocationPageShell({ location, providers, serviceGroups }
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...infoFormValues,
+          website: event.currentTarget.elements.namedItem("website").value,
           locationTitle: location.title,
           locationSlug: location.slug,
         }),
@@ -359,11 +360,7 @@ export default function LocationPageShell({ location, providers, serviceGroups }
       }
 
       setInfoFormStatus("success");
-      setInfoFormMessage(
-        payload.confirmationSent
-          ? `Thanks. Your message was sent to our care team, and a confirmation email is on its way to ${submittedEmail}.`
-          : "Your message was received, but we could not send the confirmation email. Our care team will still follow up."
-      );
+      setInfoFormMessage("Thank you. We received your message. Our care team will follow up with you.");
       setInfoFormValues({
         firstName: "",
         lastName: "",
@@ -969,6 +966,7 @@ export default function LocationPageShell({ location, providers, serviceGroups }
                 </div>
 
                 <form className={styles.infoFormCard} onSubmit={handleInfoFormSubmit}>
+                  <input type="text" name="website" hidden tabIndex={-1} autoComplete="off" />
                   <label className={styles.infoFormRow}>
                     <span>First Name</span>
                     <input
@@ -1045,6 +1043,7 @@ export default function LocationPageShell({ location, providers, serviceGroups }
 
                   {infoFormMessage ? (
                     <p
+                      role={infoFormStatus === "error" ? "alert" : "status"}
                       className={`${styles.infoFormStatus} ${
                         infoFormStatus === "error" ? styles.infoFormStatusError : styles.infoFormStatusSuccess
                       }`}

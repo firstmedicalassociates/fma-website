@@ -67,7 +67,6 @@ export default function ContactPageShell({ partner = false }) {
     setFormStatus("sending");
     setFormMessage("");
     const submittedFirstName = formValues.firstName.trim();
-    const submittedEmail = formValues.email.trim();
 
     try {
       const response = await fetch("/api/location-info-contact", {
@@ -75,6 +74,7 @@ export default function ContactPageShell({ partner = false }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...formValues,
+          website: event.currentTarget.elements.namedItem("website").value,
           locationTitle: partner ? "Vendor & Partnership Inquiry" : "Website Contact",
           locationSlug: partner ? "/contact-partner" : "/contact",
         }),
@@ -88,11 +88,7 @@ export default function ContactPageShell({ partner = false }) {
       }
 
       setFormStatus("success");
-      setFormMessage(
-        payload.confirmationSent
-          ? `Thanks, ${submittedFirstName}. Your message has been sent, and a confirmation email is on its way to ${submittedEmail}.`
-          : "Your message was received, but we could not send the confirmation email. Our team will still follow up."
-      );
+      setFormMessage(`Thanks, ${submittedFirstName}. We received your message. Our team will follow up with you.`);
       setFormValues(INITIAL_FORM_VALUES);
     } catch {
       setFormStatus("error");
@@ -170,6 +166,7 @@ export default function ContactPageShell({ partner = false }) {
             </div>
 
             <form className={styles.form} onSubmit={handleSubmit} aria-busy={formStatus === "sending"}>
+              <input type="text" name="website" hidden tabIndex={-1} autoComplete="off" />
               <label className={styles.field}>
                 <span>First Name</span>
                 <input

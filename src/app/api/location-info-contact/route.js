@@ -10,7 +10,8 @@ export const POST = createContactHandler({
   getNoPhiError,
   send: sendFormEmail,
   async checkLimit(request) {
-    const limit = await checkRateLimit(getRateLimitIdentity(request, "api-location-info-contact"), {
+    const identity = getRateLimitIdentity(request, "api-location-info-contact", { includeUserAgent: false });
+    const limit = await checkRateLimit(identity, {
       windowMs: 60 * 1000, max: 8, requireShared: process.env.NODE_ENV === "production",
     });
     if (limit.ok) return null;

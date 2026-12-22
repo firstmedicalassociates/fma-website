@@ -1,23 +1,22 @@
-// Local QA only: mail is mocked and no SendLayer credentials are read.
+// Local QA only: mail is mocked and no AWS credentials are read.
 // Run alongside the dev server on port 3000: node scripts/preview-partnership-inquiry.mjs
 import http from "node:http";
 import net from "node:net";
 import { mkdir, writeFile } from "node:fs/promises";
-import { buildPartnershipEmails } from "../src/app/lib/partnership-inquiry.mjs";
+import { buildPartnershipTeamEmail } from "../src/app/lib/partnership-inquiry.mjs";
 import { createPartnershipInquiryHandler } from "../src/app/lib/partnership-inquiry-handler.mjs";
 import { hasPotentialPhi } from "../src/app/lib/no-phi-guard.js";
 
-const preview = buildPartnershipEmails({ firstName: "Jordan", lastName: "Morgan", email: "jordan@example.com", phone: "301-555-0123", organization: "Example Community Organization", role: "Director", partnershipType: "Community Organizations", message: "We would like to explore expanding access to primary care in our community." });
+const preview = buildPartnershipTeamEmail({ firstName: "Jordan", lastName: "Morgan", email: "jordan@example.com", phone: "301-555-0123", organization: "Example Community Organization", role: "Director", partnershipType: "Community Organizations", message: "We would like to explore expanding access to primary care in our community." });
 await mkdir("artifacts/partnership-inquiry", { recursive: true });
-await writeFile("artifacts/partnership-inquiry/welcome-email.html", preview.welcome.html);
-await writeFile("artifacts/partnership-inquiry/team-notification.html", preview.team.html);
+await writeFile("artifacts/partnership-inquiry/team-notification.html", preview.html);
 let lastDelivery = [];
 
 const server = http.createServer(async (req, res) => {
   try {
-    if (req.url === "/welcome-email.html" || req.url === "/team-notification.html") {
+    if (req.url === "/team-notification.html") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(req.url === "/welcome-email.html" ? preview.welcome.html : preview.team.html);
+      res.end(preview.html);
       return;
     }
     if (req.url === "/__qa/last-delivery") {
@@ -31,10 +30,10 @@ const server = http.createServer(async (req, res) => {
       const raw = Buffer.concat(chunks).toString();
       lastDelivery = [];
       const handler = createPartnershipInquiryHandler({ checkLimit: async () => null, hasPotentialPhi,
-        env: { NODE_ENV: "test", SENDLAYER_API_KEY: "mock", SENDLAYER_FROM_EMAIL: "fma@example.com" },
+        env: { NODE_ENV: "test", SES_REGION: "us-east-1", SES_FROM_EMAIL: "fma@example.com" },
         logError: () => {},
-        send: async (_key, email) => {
-          if (raw.includes("simulate team failure") || (raw.includes("simulate welcome failure") && email.Tags.includes("visitor-welcome"))) throw new Error("Simulated QA delivery failure");
+        send: async (email) => {
+          if (raw.includes("simulate team failure")) throw new Error("Simulated QA delivery failure");
           lastDelivery.push({ to: email.To, replyTo: email.ReplyTo, subject: email.Subject, text: email.PlainContent });
           return "mock-message-id";
         },
@@ -67,4 +66,4 @@ server.on("upgrade", (req, socket, head) => {
   socket.on("error", () => upstream.destroy());
   socket.on("close", () => upstream.destroy());
 });
-server.listen(3003, "127.0.0.1", () => console.log("Mock partnership preview: http://127.0.0.1:3003/partner-with-us/\nWelcome email: http://127.0.0.1:3003/welcome-email.html"));
+server.listen(3003, "127.0.0.1", () => console.log("Mock partnership preview: http://127.0.0.1:3003/partner-with-us/\nTeam email: http://127.0.0.1:3003/team-notification.html"));

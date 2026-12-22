@@ -1,3 +1,5 @@
+import { isValidInquiryEmail } from "./email-config.mjs";
+
 export const PRACTICE_OPTIONS = {
   role: ["Practice owner / physician owner", "Practice administrator", "Authorized advisor / broker", "Other"],
   specialty: ["Family medicine", "Internal medicine", "Primary care / multispecialty", "Other"],
@@ -10,9 +12,8 @@ export const PRACTICE_OPTIONS = {
 const LIMITS = { firstName: 80, lastName: 80, email: 160, phone: 40, practiceName: 160, city: 100, state: 60, role: 80, specialty: 80, providerCount: 20, goal: 80, timeline: 60, preferredContact: 20, message: 1000 };
 const REQUIRED = ["firstName", "lastName", "email", "phone", "practiceName", "city", "state", "role", "specialty", "goal"];
 const ATTRIBUTION_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
-export const isValidEmail = (value) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value);
 export const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[char]);
-export const parseRecipients = (value) => [...new Set(String(value || "").split(/[,;\n]/).map(value => value.trim().toLowerCase()).filter(isValidEmail))];
+export const parseRecipients = (value) => [...new Set(String(value || "").split(/[,;\n]/).map(value => value.trim().toLowerCase()).filter(isValidInquiryEmail))];
 
 export function validatePracticeInquiry(payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { error: "Please provide your practice and contact details." };
@@ -25,7 +26,7 @@ export function validatePracticeInquiry(payload) {
   }
   data.email = data.email.toLowerCase();
   if (REQUIRED.some(key => !data[key])) return { error: "Please complete all required fields." };
-  if (!isValidEmail(data.email)) return { error: "Please provide a valid email address." };
+  if (!isValidInquiryEmail(data.email)) return { error: "Please provide a valid email address." };
   if (!/^[+\d\s().x-]+$/i.test(data.phone) || data.phone.replace(/\D/g, "").length < 10) return { error: "Please provide a valid phone number, including area code." };
   for (const [key, values] of Object.entries(PRACTICE_OPTIONS)) {
     if (data[key] && !values.includes(data[key])) return { error: "Please choose one of the listed options." };
@@ -53,7 +54,7 @@ export function emailFrame({ title, preheader, body, eyebrow = "Practice transit
 }
 export const paragraphStyle = "margin:0 0 20px;font-size:16px;line-height:1.75;color:#34435d;";
 
-export function buildPracticeEmails(data) {
+export function buildPracticeTeamEmail(data) {
   const fullName = `${data.firstName} ${data.lastName}`;
   const fields = [
     ["Name", fullName], ["Email", data.email], ["Phone", data.phone], ["Role", data.role],
@@ -62,23 +63,9 @@ export function buildPracticeEmails(data) {
     ["Preferred contact", data.preferredContact || "Not specified"], ["Source page", "/sell-your-practice/"],
     ["Contact consent", "Yes, for this practice inquiry"], ...Object.entries(data.attribution || {}),
   ];
-  const team = {
+  return {
     subject: "New practice transition inquiry | FMA",
     html: emailFrame({ title: "A practice owner is ready to connect.", preheader: "New inquiry from the FMA practice transition landing page.", body: `<p style="${paragraphStyle}">A new practice transition inquiry has been submitted. Please review the details and follow up using the contact information below.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;table-layout:fixed;">${fields.map(([label, value]) => `<tr><td width="38%" style="vertical-align:top;padding:10px 8px 10px 0;border-bottom:1px solid #e5edf5;color:#53647a;font-size:13px;">${escapeHtml(label)}</td><td style="vertical-align:top;padding:10px 0;border-bottom:1px solid #e5edf5;font-size:14px;color:#18355a;overflow-wrap:anywhere;">${escapeHtml(value)}</td></tr>`).join("")}</table><h2 style="font-size:17px;color:#001c55;margin:26px 0 10px;">Additional context</h2><p style="${paragraphStyle}">${escapeHtml(data.message || "No additional message provided.").replace(/\n/g, "<br>")}</p>` }),
     text: ["New FMA practice transition inquiry", ...fields.map(([key, value]) => `${key}: ${value}`), "", "Additional context:", data.message || "No additional message provided."].join("\n"),
   };
-  const welcome = {
-    subject: "Your next chapter starts here | First Medical Associates",
-    html: emailFrame({ title: "Thank you for starting the conversation.", preheader: "We received your practice inquiry. We look forward to learning what matters to you.", body: `
-      <p style="${paragraphStyle}">Dear ${escapeHtml(data.firstName)},</p>
-      <p style="${paragraphStyle}">Thank you for considering First Medical Associates as a potential partner for your practice. We appreciate the care, commitment, and relationships that go into building a practice, and the thought that goes into deciding what comes next.</p>
-      <p style="${paragraphStyle}">Your inquiry has been received. Our team will review your introduction and follow up to learn more about your goals, your preferred timing, and what a potential transition could look like.</p>
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:8px 0 26px;background:#f0f5fc;border-left:4px solid #418fca;"><tr><td style="padding:22px;"><h2 style="margin:0 0 12px;color:#001c55;font-size:18px;">A thoughtful first step</h2><p style="margin:0;color:#34435d;font-size:15px;line-height:1.75;">Our first conversation is an opportunity to listen, answer your questions, and explore whether our goals align. There is no need to send financial statements or patient information at this stage.</p></td></tr></table>
-      <p style="${paragraphStyle}">Whether you are looking ahead to retirement, hoping to keep practicing with support, or simply exploring your options, we look forward to getting to know you.</p>
-      <a href="https://drsfirst.com/about/" style="display:inline-block;padding:15px 24px;background:#001c55;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:700;">Get to know FMA</a>
-      <p style="margin:28px 0 0;font-size:15px;line-height:1.7;color:#34435d;">Warm regards,<br><strong style="color:#001c55;">The First Medical Associates Team</strong></p>
-      <p style="margin:26px 0 0;font-size:12px;line-height:1.6;color:#53647a;">You received this email because you submitted a practice inquiry to FMA. For your privacy, we have not included your practice details or message in this confirmation.</p>` }),
-    text: [`Dear ${data.firstName},`, "", "Thank you for considering First Medical Associates as a potential partner for your practice. We appreciate the care, commitment, and relationships that go into building a practice, and the thought that goes into deciding what comes next.", "", "Your inquiry has been received. Our team will review your introduction and follow up to learn more about your goals, your preferred timing, and what a potential transition could look like.", "", "Our first conversation is an opportunity to listen, answer your questions, and explore whether our goals align. There is no need to send financial statements or patient information at this stage.", "", "Whether you are looking ahead to retirement, hoping to keep practicing with support, or simply exploring your options, we look forward to getting to know you.", "", "Get to know FMA: https://drsfirst.com/about/", "", "Warm regards,", "The First Medical Associates Team", "", "You received this email because you submitted a practice inquiry to FMA. For your privacy, your practice details and message are not included."].join("\n"),
-  };
-  return { team, welcome };
 }

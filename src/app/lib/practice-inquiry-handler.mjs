@@ -1,5 +1,5 @@
 import { emailDeliveryConfigured, getEmailConfig } from "./email-config.mjs";
-import { buildPracticeEmails, parseRecipients, validatePracticeInquiry } from "./practice-inquiry.mjs";
+import { buildPracticeTeamEmail, parseRecipients, validatePracticeInquiry } from "./practice-inquiry.mjs";
 
 // Dependencies are supplied by the route so delivery can be exercised without sending live mail.
 export function createPracticeInquiryHandler({ checkLimit, hasPotentialPhi, send, env = process.env, logError = console.error }) {
@@ -24,7 +24,7 @@ export function createPracticeInquiryHandler({ checkLimit, hasPotentialPhi, send
     if (!emailDeliveryConfigured(env) || recipients.length === 0 || (env.NODE_ENV === "production" && env.CONTACT_FORM_VENDOR_REVIEWED !== "true")) {
       return Response.json({ ok: false, error: "The inquiry form is temporarily unavailable. Please call our team." }, { status: 503 });
     }
-    const { team, welcome } = buildPracticeEmails(data);
+    const team = buildPracticeTeamEmail(data);
     const fullName = `${data.firstName} ${data.lastName}`;
     const base = { From: { email: fromEmail, name: fromName }, ContentType: "HTML" };
     try {
@@ -33,13 +33,6 @@ export function createPracticeInquiryHandler({ checkLimit, hasPotentialPhi, send
       logError("Practice inquiry team notification failed", { status: error?.status || 0 });
       return Response.json({ ok: false, error: "We could not deliver your inquiry. Please try again or call our team." }, { status: 502 });
     }
-    let confirmationSent = true;
-    try {
-      await send({ ...base, To: [{ email: data.email, name: fullName }], Subject: welcome.subject, HTMLContent: welcome.html, PlainContent: welcome.text, ReplyTo: [{ email: recipients[0], name: "First Medical Associates" }], Tags: ["practice-inquiry", "visitor-welcome"] });
-    } catch (error) {
-      confirmationSent = false;
-      logError("Practice inquiry welcome email failed", { status: error?.status || 0 });
-    }
-    return Response.json({ ok: true, confirmationSent });
+    return Response.json({ ok: true });
   };
 }

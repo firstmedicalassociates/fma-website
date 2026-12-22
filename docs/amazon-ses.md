@@ -2,17 +2,26 @@
 
 All five email endpoints use `src/app/lib/ses-email.mjs` and the AWS SDK's SES v2
 `SendEmail` API. HTML, plain text, reply-to addresses, and the signed records PDF
-are preserved. A successful API response means SES accepted the message, not that
-the recipient's inbox received it. Team-delivery failures return an error; a failed
-visitor confirmation does not ask the visitor to submit the inquiry again.
+are preserved. If SES rejects a staff notification, the form shows an error.
+When SES accepts it, the site confirms receipt on the page. Inbox delivery can
+still fail after SES accepts the request.
 
-| Form | Team destination | Visitor email |
+Public forms must never automatically send mail to an address from the request.
+An unverified address can belong to someone else or be undeliverable. For manual
+follow-up, staff can use Reply-To on the notification. Keep mailbox auto-replies
+to unverified senders disabled.
+
+| Form | Server-selected destination | Visitor confirmation |
 | --- | --- | --- |
-| General, location, legacy vendor contact | `CONTACT_TO_EMAILS` | Receipt confirmation |
-| Practice-sale inquiry | `PRACTICE_TO_EMAILS`, falling back to `CONTACT_TO_EMAILS` | Welcome |
-| Partnership inquiry | Partnerships@drsfirst.com and citryn.contactforms@gmail.com | Welcome |
-| Medical-records release | MedicalRecords@drsfirst.com only | No email; browser downloads the accepted PDF |
-| Medical-records request (another practice to FMA) | MedicalRecords@drsfirst.com only | No email; browser downloads the accepted PDF |
+| General, location, legacy vendor contact | `CONTACT_TO_EMAILS` | On page |
+| Practice-sale inquiry | `PRACTICE_TO_EMAILS`, falling back to `CONTACT_TO_EMAILS` | On page |
+| Partnership inquiry | Partnerships@drsfirst.com and citryn.contactforms@gmail.com | On page |
+| Medical-records release | MedicalRecords@drsfirst.com only | Browser downloads the accepted PDF |
+| Medical-records request (another practice to FMA) | MedicalRecords@drsfirst.com only | Browser downloads the accepted PDF |
+
+The contact and inquiry endpoints check a hidden bot field and apply per-IP
+limits on each route. Contact permits eight requests per minute. Each inquiry
+route permits five. The hosting proxy must set the client IP headers reliably.
 
 `SES_TEST_TO_EMAIL=ghough@citryn.com` is used only by the explicit synthetic test
 script. It never adds a copy or redirects submissions from any live form.
@@ -91,7 +100,11 @@ provider approval, and `MEDICAL_RECORDS_VENDOR_REVIEWED=true` is saved for
 production. Existing recipient secrets are preserved through the compatibility
 fallbacks above. Environment changes apply to subsequent production deployments.
 
-## Cutover status
+## Historical SES cutover
+
+The November 2026 tests below describe the initial release. The current handlers
+return `{ "ok": true }` after one team notification and omit `confirmationSent`.
+Avoid rolling back to a release with visitor auto-replies.
 
 The SES migration is **live as of November 11, 2026**. The AWS console confirmed
 production access with a quota of **50,000 emails per 24 hours**, a maximum rate

@@ -1,5 +1,5 @@
 import { emailDeliveryConfigured, getEmailConfig } from "./email-config.mjs";
-import { buildPartnershipEmails, PARTNERSHIP_RECIPIENTS, validatePartnershipInquiry } from "./partnership-inquiry.mjs";
+import { buildPartnershipTeamEmail, PARTNERSHIP_RECIPIENTS, validatePartnershipInquiry } from "./partnership-inquiry.mjs";
 
 // Inject delivery so the complete flow can be tested without sending live email.
 export function createPartnershipInquiryHandler({ checkLimit, hasPotentialPhi, send, env = process.env, logError = console.error }) {
@@ -25,7 +25,7 @@ export function createPartnershipInquiryHandler({ checkLimit, hasPotentialPhi, s
     if (!emailDeliveryConfigured(env) || (env.NODE_ENV === "production" && env.CONTACT_FORM_VENDOR_REVIEWED !== "true")) {
       return Response.json({ ok: false, error: "The inquiry form is temporarily unavailable. Please email Partnerships@drsfirst.com." }, { status: 503 });
     }
-    const { team, welcome } = buildPartnershipEmails(data);
+    const team = buildPartnershipTeamEmail(data);
     const fullName = `${data.firstName} ${data.lastName}`;
     const base = { From: { email: fromEmail, name: fromName }, ContentType: "HTML" };
     try {
@@ -38,17 +38,6 @@ export function createPartnershipInquiryHandler({ checkLimit, hasPotentialPhi, s
       logError("Partnership inquiry team notification failed", { status: error?.status || 0 });
       return Response.json({ ok: false, error: "We could not deliver your inquiry. Please try again or email Partnerships@drsfirst.com." }, { status: 502 });
     }
-    let confirmationSent = true;
-    try {
-      await send({
-        ...base, To: [{ email: data.email, name: fullName }],
-        Subject: welcome.subject, HTMLContent: welcome.html, PlainContent: welcome.text,
-        ReplyTo: [{ email: PARTNERSHIP_RECIPIENTS[0], name: "FMA Partnerships" }], Tags: ["partnership-inquiry", "visitor-welcome"],
-      });
-    } catch (error) {
-      confirmationSent = false;
-      logError("Partnership inquiry welcome email failed", { status: error?.status || 0 });
-    }
-    return Response.json({ ok: true, confirmationSent });
+    return Response.json({ ok: true });
   };
 }

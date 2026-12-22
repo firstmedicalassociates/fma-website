@@ -62,11 +62,12 @@ function pruneExpiredEntries(now) {
   }
 }
 
-export function getRateLimitIdentity(request, scope = "public") {
+export function getRateLimitIdentity(request, scope = "public", { includeUserAgent = true } = {}) {
   const forwardedFor = getFirstHeaderValue(request?.headers?.get("x-forwarded-for"));
   const realIp = getFirstHeaderValue(request?.headers?.get("x-real-ip"));
   const cloudflareIp = getFirstHeaderValue(request?.headers?.get("cf-connecting-ip"));
-  const userAgent = String(request?.headers?.get("user-agent") || "").slice(0, 120);
+  // Public mail forms share a per-IP budget even if the browser identifier changes.
+  const userAgent = includeUserAgent ? String(request?.headers?.get("user-agent") || "").slice(0, 120) : "";
   const rawIdentity = [scope, forwardedFor || realIp || cloudflareIp || "anonymous", userAgent].join(":");
 
   return hashIdentity(rawIdentity);

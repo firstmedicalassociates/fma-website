@@ -16,3 +16,9 @@ export function emailDeliveryConfigured(env = process.env) {
   return /^[a-z]{2}(?:-[a-z]+)+-\d+$/.test(region)
     && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(fromEmail);
 }
+
+// A form supplies one unverified Reply-To mailbox, never a recipient list.
+export function isValidInquiryEmail(value) {
+  return typeof value === "string" && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(value)
+    && value.isWellFormed();
+}

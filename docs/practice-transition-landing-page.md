@@ -10,19 +10,13 @@ The page reuses SiteHeader, SiteFooter, HeroEyebrow, Lucide icons, FMA colors, r
 
 Required settings are `SES_REGION`, `SES_FROM_EMAIL`, server AWS credentials, and `CONTACT_TO_EMAILS`. Optional `PRACTICE_TO_EMAILS` overrides the practice recipient list; `SES_FROM_NAME` defaults to First Medical Associates. Production retains `CONTACT_FORM_VENDOR_REVIEWED=true` and the existing shared rate limiter settings. See [SES setup](amazon-ses.md).
 
-The internal notification contains the practice profile, goals, contact preference, message, consent, and allowlisted campaign tags. Its reply-to is the visitor. After that send succeeds, a separate professional welcome email goes to the visitor, with a reply-to pointing to the first configured practice recipient. The welcome does not repeat the practice details or message. Both templates have HTML and plain-text versions; the wordmark uses text so branding remains readable when images are blocked.
-
-If internal delivery fails, the form preserves the fields and offers retry/call options. If only the welcome send fails, the inquiry remains successful and the visitor is explicitly told not to resubmit. Like the existing contact form, acceptance by Amazon SES is not a guarantee of inbox delivery; this flow has no durable email queue or bounce monitoring.
-
-This local checkout did not have Amazon SES or shared Redis configuration at implementation time. No live emails were sent. Verify the deployment environment's existing configuration before sending ad traffic.
+The internal notification contains the practice profile, goals, contact preference, message, consent, and allowlisted campaign tags. Its reply-to is the visitor. Visitors receive on-page confirmation only. If delivery fails, the form keeps their entries and offers retry and call options. SES acceptance does not guarantee inbox delivery.
 
 ## Preview and verification
 
 - `npm run dev` serves the actual page on port 3000.
-- `node scripts/preview-practice-inquiry.mjs` runs a localhost-only preview on port 3002 with mocked inquiry mail. It writes `artifacts/practice-transition/welcome-email.html` and `team-notification.html`, and serves them at the matching port-3002 paths. This script is not part of the production route. The message `simulate team failure` exercises a failed send; `simulate welcome failure` exercises partial success. The proxy forwards Next's development WebSocket for hydration.
-- `node --test tests/practice-inquiry/*.test.mjs` covers delivery order, default/dedicated recipients, reply-to, validation, honeypot, malformed/oversized payloads, PHI rejection, rate-limit responses, missing configuration, escaping, campaign bounds, and both failure paths.
-- Targeted ESLint, 10 inquiry tests, 13 existing SEO tests, and production build passed. Desktop and 390px mobile views were visually reviewed. Browser mock tests exercised successful submission, failed team delivery with retained fields, and accepted inquiry with failed welcome. The CTA jumps directly to the form on mobile.
-- The existing patient chat widget and site navigation are reused and retain their current behavior.
+- `node scripts/preview-practice-inquiry.mjs` runs a localhost-only preview on port 3002 with mocked inquiry mail. It writes `artifacts/practice-transition/team-notification.html` and serves it at `/team-notification.html`. The message `simulate team failure` exercises a failed send.
+- `npm run check:forms` covers default and dedicated recipients, reply-to, validation, the bot field, malformed and oversized payloads, PHI rejection, rate limiting, missing configuration, escaping, campaign bounds and delivery failures.
 
 ## Generated photography
 

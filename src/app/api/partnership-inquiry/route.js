@@ -8,7 +8,8 @@ export const runtime = "nodejs";
 export const POST = createPartnershipInquiryHandler({
   hasPotentialPhi,
   async checkLimit(request) {
-    const limit = await checkRateLimit(getRateLimitIdentity(request, "api-partnership-inquiry"), {
+    const identity = getRateLimitIdentity(request, "api-partnership-inquiry", { includeUserAgent: false });
+    const limit = await checkRateLimit(identity, {
       windowMs: 60 * 1000, max: 5, requireShared: process.env.NODE_ENV === "production",
     });
     if (limit.ok) return null;
