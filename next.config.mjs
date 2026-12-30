@@ -36,8 +36,8 @@ const noStoreHeaders = [
   { key: "Cache-Control", value: "no-store, max-age=0" },
 ];
 
-// Keep the medical authorization page isolated from marketing/chat scripts and connections.
-const medicalRecordsHeaders = [
+// Keep sensitive pages isolated from marketing and chat scripts and connections.
+const isolatedPageHeaders = [
   ...securityHeaders.filter(header => header.key !== "Content-Security-Policy"),
   { key: "Cache-Control", value: "private, no-store, max-age=0" },
   { key: "X-DNS-Prefetch-Control", value: "off" },
@@ -74,19 +74,26 @@ const nextConfig = {
       },
       {
         source: "/patient-resources/medical-records-release/:path*",
-        headers: medicalRecordsHeaders,
+        headers: isolatedPageHeaders,
       },
       {
         source: "/api/medical-records-release",
-        headers: medicalRecordsHeaders,
+        headers: isolatedPageHeaders,
       },
       {
         source: "/patient-resources/medical-records-request/:path*",
-        headers: medicalRecordsHeaders,
+        headers: isolatedPageHeaders,
       },
       {
         source: "/api/medical-records-request",
-        headers: medicalRecordsHeaders,
+        headers: isolatedPageHeaders,
+      },
+      {
+        source: "/aco-notice/:path*",
+        headers: [
+          ...isolatedPageHeaders,
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
       },
     ];
   },

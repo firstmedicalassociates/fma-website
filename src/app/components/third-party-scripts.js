@@ -22,8 +22,12 @@ function initializeEmitrrWidget() {
 }
 
 export default function ThirdPartyScripts() {
-  const pathname = usePathname();
-  if (pathname === "/admin" || pathname?.startsWith("/admin/") || isMedicalRecordsPage(pathname || "")) return null;
+  const pathname = usePathname() || "";
+  if (
+    pathname === "/admin" || pathname.startsWith("/admin/") ||
+    pathname === "/aco-notice" || pathname.startsWith("/aco-notice/") ||
+    isMedicalRecordsPage(pathname)
+  ) return null;
   return (
     <>
       <Script

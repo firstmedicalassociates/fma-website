@@ -1,0 +1,98 @@
+.page {
+  min-height: 100vh;
+  background: #f3f7fc;
+  color: #334155;
+}
+
+.header {
+  background: linear-gradient(135deg, #0e2a8b, #001662);
+  padding: 12px 0;
+}
+
+.shell {
+  width: min(860px, calc(100% - 32px));
+  margin-inline: auto;
+}
+
+.logo {
+  display: block;
+  width: 180px;
+  height: auto;
+}
+
+.main {
+  padding-block: clamp(24px, 5vw, 56px);
+}
+
+.notice {
+  padding: clamp(20px, 5vw, 52px);
+  background: #fff;
+  border: 1px solid #dbe7ff;
+  border-radius: 24px;
+  box-shadow: 0 18px 36px rgb(15 35 88 / 6%);
+}
+
+.notice h1,
+.notice h2 {
+  color: #001c55;
+}
+
+.notice h1 {
+  font-size: clamp(1.85rem, 4.8vw, 3rem);
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  margin-bottom: 26px;
+}
+
+.letter {
+  display: grid;
+  gap: 16px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.letter ul {
+  padding-inline-start: 1.4em;
+}
+
+.letter li + li {
+  margin-top: 4px;
+}
+
+.notice a {
+  color: #1b4ec9;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.clinics {
+  border-top: 1px solid #dbe7ff;
+  margin-top: 32px;
+  padding-top: 24px;
+}
+
+.clinics h2 {
+  font-size: 1.35rem;
+  margin-bottom: 16px;
+}
+
+.clinics ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 14px 24px;
+  list-style: none;
+}
+
+.clinics li {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  line-height: 1.4;
+}
+
+@media (max-width: 480px) {
+  .clinics ul {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+    column-gap: 16px;
+  }
+}
